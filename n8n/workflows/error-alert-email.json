@@ -1,0 +1,153 @@
+{
+  "name": "AIOps - Error Alert Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "error-alert-email",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "ed952a19-6e6a-4523-b2d1-39bb7fd6d147",
+      "name": "Webhook - Error Alert",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300],
+      "webhookId": "error-alert-email"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "b2f4b9c0-b1ae-40d8-b7a6-a5e4884e5051",
+              "leftValue": "={{$json.body.payload.report_path}}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d51a95f7-5057-4f92-9cab-10a851b47e50",
+      "name": "Has Report Attachment?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{$json.body.payload.report_path}}",
+        "options": {}
+      },
+      "id": "0004a0d6-46fd-4625-8c04-3ac217d5626e",
+      "name": "Read Report From Disk",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [680, 220]
+    },
+    {
+      "parameters": {
+        "fromEmail": "aiops-bot@yourcompany.com",
+        "toEmail": "={{ ($json.body.payload.notify_emails || ['ops-team@yourcompany.com']).join(',') }}",
+        "subject": "=[AIOps][{{$json.body.payload.severity || 'ALERT'}}] Automated Operations Alert",
+        "emailFormat": "text",
+        "text": "=An automated AIOps analysis flagged an issue.\n\nSeverity: {{$json.body.payload.severity}}\nSummary:\n{{$json.body.payload.analysis}}\n\nSource: {{$json.body.payload.file_path}}\n\n-- AIOps Automation Platform",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "5fc2543e-68d6-4634-922f-f830a0e39b6c",
+      "name": "Send Alert Email (with attachment)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [900, 220],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "AIOps SMTP"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "aiops-bot@yourcompany.com",
+        "toEmail": "={{ ($json.body.payload.notify_emails || ['ops-team@yourcompany.com']).join(',') }}",
+        "subject": "=[AIOps][{{$json.body.payload.severity || 'ALERT'}}] Automated Operations Alert",
+        "emailFormat": "text",
+        "text": "=An automated AIOps analysis flagged an issue.\n\nSeverity: {{$json.body.payload.severity}}\nSummary:\n{{$json.body.payload.analysis}}\n\nSource: {{$json.body.payload.file_path}}\n\n-- AIOps Automation Platform",
+        "options": {}
+      },
+      "id": "50302867-91c9-4754-8d2b-22cf17879f1f",
+      "name": "Send Alert Email (no attachment)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [680, 380],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "AIOps SMTP"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook - Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Has Report Attachment?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Report Attachment?": {
+      "main": [
+        [
+          {
+            "node": "Read Report From Disk",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Alert Email (no attachment)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Report From Disk": {
+      "main": [
+        [
+          {
+            "node": "Send Alert Email (with attachment)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "c579bb53-cfee-46cb-9983-1ea993e50e47",
+  "meta": {
+    "templateId": "aiops-error-alert-email"
+  }
+}

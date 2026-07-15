@@ -1,0 +1,143 @@
+{
+  "name": "AIOps - Daily Log Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 * * *"
+            }
+          ]
+        }
+      },
+      "id": "64cbd4f1-1ec5-44a2-a96d-3ddec94fce29",
+      "name": "Daily 8am Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/v1/analyze",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{$env.AIOPS_INTERNAL_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"file_path\": \"/data/logs/app.log\",\n  \"task_type\": \"log_analysis\",\n  \"notify_emails\": [\"ops-team@yourcompany.com\"]\n}",
+        "options": {}
+      },
+      "id": "bf5cb6e1-7735-41a6-b81a-3e80195df673",
+      "name": "Analyze Log (LangGraph Engine)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "0ca1eca6-135d-4072-803b-e0b862115b32",
+              "leftValue": "={{$json.severity}}",
+              "rightValue": "info",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ce2a9d50-32d1-4fa3-b442-eb0030f4602b",
+      "name": "Severity Above Info?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://backend:8000/api/v1/workflows/trigger/error-alert-email",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-API-Key",
+              "value": "={{$env.AIOPS_INTERNAL_API_KEY}}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ payload: $json }) }}",
+        "options": {}
+      },
+      "id": "c612a4f8-8d4b-4de4-a233-6df3857d5b0e",
+      "name": "Notify Error Alert Workflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [900, 220]
+    }
+  ],
+  "connections": {
+    "Daily 8am Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analyze Log (LangGraph Engine)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze Log (LangGraph Engine)": {
+      "main": [
+        [
+          {
+            "node": "Severity Above Info?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Severity Above Info?": {
+      "main": [
+        [
+          {
+            "node": "Notify Error Alert Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "1ab0f702-6a04-4f7c-bee4-3093d9e4715c",
+  "meta": {
+    "templateId": "aiops-daily-log-summary"
+  }
+}

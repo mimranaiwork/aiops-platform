@@ -1,0 +1,116 @@
+
+
+# AIOps Automation Platform — fully on-prem stack
+#
+#   ollama   -> local LLM reasoning engine (no data leaves the network)
+#   n8n      -> workflow & task execution engine
+#   postgres -> shared database (n8n state + platform task/report history)
+#   backend  -> FastAPI + LangGraph decision engine (the "brain")
+#
+# See docs/INSTALLATION.md to bring this up for the first time, and
+# docs/DEPLOYMENT.md for production hardening notes.
+
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aiops-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    # Uncomment to enable GPU acceleration (requires NVIDIA Container Toolkit):
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: aiops-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aiops}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-aiops}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-n8n-db.sql:/docker-entrypoint-initdb.d/init-n8n-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aiops}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: aiops-n8n
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "5678:5678"
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: ${N8N_PROTOCOL:-http}
+      WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      GENERIC_TIMEZONE: ${TZ:-UTC}
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-change-me-32-char-min-secret-key}
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${N8N_DB_NAME:-n8n}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER:-aiops}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER:-admin}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD:-change-me}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n/workflows:/home/node/workflows:ro
+      - aiops_logs:/data/logs:ro
+      - aiops_reports:/data/reports:ro
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aiops-backend
+    restart: unless-stopped
+    depends_on:
+      ollama:
+        condition: service_started
+      n8n:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: ${BACKEND_DATABASE_URL:-postgresql+psycopg2://${POSTGRES_USER:-aiops}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-aiops}}
+      OLLAMA_BASE_URL: http://ollama:11434
+      N8N_BASE_URL: http://n8n:5678
+    volumes:
+      - aiops_logs:/data/logs
+      - aiops_reports:/data/reports
+      - aiops_uploads:/data/uploads
+
+volumes:
+  ollama_models:
+  postgres_data:
+  n8n_data:
+  aiops_logs:
+  aiops_reports:
+  aiops_uploads:
